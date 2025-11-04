@@ -1,119 +1,101 @@
-%% AMIR HASHEMI SHIRAZ UNIVERSITY OF TECHNOLOGY
-clear ; close all; clc;
+%% AMIR HASHEMI SHIRAZ UNIVERSITY OF TECHNOLOGYclear; close all; clc;
 
-%% 1. Create the synthetic image 
-M =50; N = 50;
-% Define gray levels
-LEVEL_1 = 1; LEVEL_2 = 2; LEVEL_3 = 3; LEVEL_4 = 4;
-% Create four regions
-original_image = zeros(M, N);
-original_image(1:M/2, 1:N/2)         = LEVEL_1;
-original_image(1:M/2, N/2+1:N)       = LEVEL_2;
-original_image(M/2+1:M, 1:N/2)       = LEVEL_3;
-original_image(M/2+1:M, N/2+1:N)     = LEVEL_4;
+%% 1. Load and preprocess real image
+fprintf('Loading and preparing image...\n');
 
-%% 2.Adding noise
-sigma = 0.5;
-noise = sigma * randn(M, N);
-noisy_image = original_image + noise;
+% === Choose your own image file ===
+[filename, pathname] = uigetfile('D:\[01] sutech\images\sar.jpg');
+if isequal(filename, 0)
+    error('No image selected.');
+end
+
+img = imread(fullfile(pathname, filename));
+
+% Convert to grayscale (only if needed)
+if ndims(img) == 3
+    img_gray = im2double(rgb2gray(img));
+else
+    img_gray = im2double(img);
+end
+
+[M, N] = size(img_gray);
+
+%% 2. Add Gaussian noise
+fprintf('Adding Gaussian noise...\n');
+sigma = 0; % Adjust for noise level (0.1 = moderate)
+noisy_image = img_gray + sigma * randn(M, N);
+noisy_image = min(max(noisy_image, 0), 1); % clip to [0,1]
 
 %% 3. Define classification parameters
-mu = [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4];
-num_classes = length(mu);
+fprintf('Setting up classifier...\n');
+num_classes = 4;
+mu = linspace(0, 1, num_classes); % class means
+classified_3x3 = classify_window(noisy_image, mu, 3);
+classified_5x5 = classify_window(noisy_image, mu, 5);
 
-classified_3x3 = zeros(M, N);
-classified_5x5 = zeros(M, N);
+%% 4. Quantization Error Display
+fprintf('\n=== CLASSIFICATION SUMMARY ===\n');
+original_quantized = interp1(mu, mu, discretize(img_gray, [0 mu(2:end) 1]));
+error_3x3 = mean((classified_3x3(:) - original_quantized(:)).^2);
+error_5x5 = mean((classified_5x5(:) - original_quantized(:)).^2);
+fprintf('3x3 MSE: %.4f\n', error_3x3);
+fprintf('5x5 MSE: %.4f\n', error_5x5);
 
-%% 4. 3x3 window classification
-window_size_3x3 = 3;
-border_3x3 = floor(window_size_3x3 / 2);
-
-for i = 1+border_3x3 : M-border_3x3
-    for j = 1+border_3x3 : N-border_3x3
-        window = noisy_image(i-border_3x3:i+border_3x3, j-border_3x3:j+border_3x3);
-        min_distance = inf;
-        best_class_value = 1;
-        for k = 1:num_classes
-            mean_matrix = mu(k) * ones(window_size_3x3);
-            distance = sum(sum((window - mean_matrix).^2));
-            if distance < min_distance
-                min_distance = distance;
-                best_class_value = mu(k);
-            end
-        end
-        classified_3x3(i,j) = best_class_value;
-    end
-end
-
-% Fill borders
-for i = 1:border_3x3
-    classified_3x3(i,:) = classified_3x3(border_3x3+1,:);
-    classified_3x3(M-border_3x3+i,:) = classified_3x3(M-border_3x3,:);
-end
-for j = 1:border_3x3
-    classified_3x3(:,j) = classified_3x3(:,border_3x3+1);
-    classified_3x3(:,N-border_3x3+j) = classified_3x3(:,N-border_3x3);
-end
-
-%% 5. 5x5 window classification
-window_size_5x5 = 5;
-border_5x5 = floor(window_size_5x5 / 2);
-
-for i = 1+border_5x5 : M-border_5x5
-    for j = 1+border_5x5 : N-border_5x5
-        window = noisy_image(i-border_5x5:i+border_5x5, j-border_5x5:j+border_5x5);
-        min_distance = inf;
-        best_class_value = 1;
-        for k = 1:num_classes
-            mean_matrix = mu(k) * ones(window_size_5x5);
-            distance = sum(sum((window - mean_matrix).^2));
-            if distance < min_distance
-                min_distance = distance;
-                best_class_value = mu(k);
-            end
-        end
-        classified_5x5(i,j) = best_class_value;
-    end
-end
-
-% Fill borders
-for i = 1:border_5x5
-    classified_5x5(i,:) = classified_5x5(border_5x5+1,:);
-    classified_5x5(M-border_5x5+i,:) = classified_5x5(M-border_5x5,:);
-end
-for j = 1:border_5x5
-    classified_5x5(:,j) = classified_5x5(:,border_5x5+1);
-    classified_5x5(:,N-border_5x5+j) = classified_5x5(:,N-border_5x5);
-end
-
-%% 6.results
-figure('Position', [200, 200, 1000, 700]);
+%% 5. Display everything in subplots
+fprintf('Displaying all results in subplots...\n');
+figure('Position', [200, 200, 900, 700]);
 
 subplot(2,2,1);
-imagesc(original_image);
-colormap(gray(5)); colorbar;
-clim([1 4]);
-title('Synthetic Original Image');
+imshow(img_gray, []);
+title('Original Grayscale Image');
 axis image;
 
 subplot(2,2,2);
-imagesc(noisy_image);
-colormap(gray); colorbar;
-title(['Noise Corrupted Image (\sigma = ' num2str(sigma) ')']);
+imshow(noisy_image, []);
+title(['Noisy Image (\sigma = ' num2str(sigma) ')']);
 axis image;
 
 subplot(2,2,3);
-imagesc(classified_3x3);
-colormap(gray(4)); colorbar;
-clim([1 4]);
-title('Classification using 3×3 Window');
+imshow(classified_3x3, []);
+title(['3×3 Classification (MSE=' num2str(error_3x3, '%.4f') ')']);
 axis image;
 
 subplot(2,2,4);
-imagesc(classified_5x5);
-colormap(gray(4)); colorbar;
-clim([1 4]);
-title('Classification using 5×5 Window');
+imshow(classified_5x5, []);
+title(['5×5 Classification (MSE=' num2str(error_5x5, '%.4f') ')']);
 axis image;
 
-sgtitle('Synthetic Image Classification Simulation', 'FontWeight', 'bold');
+sgtitle('Image Classification Simulation (Noise & Windowed Smoothing)', 'FontWeight', 'bold');
+
+fprintf('\nSimulation complete. Results displayed in subplots.\n');
+
+%% ==========================================================
+% === Local Function (must be at end of file) ===============
+% ==========================================================
+
+function classified = classify_window(noisy_image, mu, window_size)
+    [M, N] = size(noisy_image);
+    border = floor(window_size / 2);
+    padded = padarray(noisy_image, [border border], 'replicate');
+    classified = zeros(M, N);
+    num_classes = length(mu);
+
+    for i = 1:M
+        for j = 1:N
+            window = padded(i:i+2*border, j:j+2*border);
+            min_distance = inf;
+            best_class_value = mu(1);
+            for k = 1:num_classes
+                mean_matrix = mu(k) * ones(window_size);
+                distance = sum(sum((window - mean_matrix).^2));
+                if distance < min_distance
+                    min_distance = distance;
+                    best_class_value = mu(k);
+                end
+            end
+            classified(i,j) = best_class_value;
+        end
+    end
+end
+
+
