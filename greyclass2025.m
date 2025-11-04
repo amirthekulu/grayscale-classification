@@ -4,7 +4,7 @@
 fprintf('Loading and preparing image...\n');
 
 % === Choose your own image file ===
-[filename, pathname] = uigetfile('D:\[01] sutech\images\sar.jpg');
+[filename, pathname] = uigetfile('uplaod image here');
 if isequal(filename, 0)
     error('No image selected.');
 end
@@ -97,5 +97,3 @@ function classified = classify_window(noisy_image, mu, window_size)
         end
     end
 end
-
-
